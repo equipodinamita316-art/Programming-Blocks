@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { setActiveScope } from "@/lib/storage";
 
 type SessionCtx = {
   user: User | null;
@@ -21,8 +22,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const supabase = createClient();
       const { data } = await supabase.auth.getUser();
+      setActiveScope(data.user?.id ?? null);
       setUser(data.user);
     } catch {
+      setActiveScope(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -33,15 +36,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let live = true;
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
-      if (live) { setUser(data.user); setLoading(false); }
-    }).catch(() => { if (live) setLoading(false); });
+      if (live) {
+        setActiveScope(data.user?.id ?? null);
+        setUser(data.user);
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (live) {
+        setActiveScope(null);
+        setUser(null);
+        setLoading(false);
+      }
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
-      if (live) { setUser(session?.user || null); setLoading(false); }
+      if (live) {
+        setActiveScope(session?.user?.id ?? null);
+        setUser(session?.user || null);
+        setLoading(false);
+      }
     });
     return () => { live = false; sub.subscription.unsubscribe(); };
   }, []);
 
   const signOut = useCallback(async () => {
+    setActiveScope(null);
     try {
       await createClient().auth.signOut();
     } finally {

@@ -12,6 +12,7 @@ import {
   type Family,
 } from "@/lib/blockly/scope";
 import type { CursoSlug } from "@/lib/store";
+import { scopedKey } from "@/lib/storage";
 import { Icon } from "./Icon";
 
 export type Generated = {
@@ -47,9 +48,11 @@ export function BlocklyReal({
   const [err, setErr] = useState("");
   const [purged, setPurged] = useState<string[]>([]);
 
-  const storageKey = lessonId
-    ? `bw-blockly-${lessonId}${storageSuffix ? `-${storageSuffix}` : ""}`
-    : "bw-blockly";
+  const storageKey = scopedKey(
+    lessonId
+      ? `blockly-${lessonId}${storageSuffix ? `-${storageSuffix}` : ""}`
+      : "blockly",
+  );
 
   useEffect(() => {
     let disposed = false;
@@ -243,7 +246,7 @@ export function BlocklyReal({
       } catch {}
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [curso, lessonId, starterXml, storageSuffix]);
+  }, [curso, lessonId, starterXml, storageSuffix, storageKey]);
 
   const clear = () => {
     try {

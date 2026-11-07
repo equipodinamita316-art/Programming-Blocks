@@ -41,9 +41,13 @@ export default function Home() {
               Probar bloques
             </Link>
           </div>
-          <div className="mt-3 text-sm opacity-70">
-            Sin dominio por ahora · funciona en localhost:3000 · luego
-            blockweb.com
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm opacity-70">
+            <span className="flex items-center gap-1.5">
+              <Icon name="shield" size={14} />
+              Beta privada
+            </span>
+            <span>Sin publicidad</span>
+            <span>Certificado verificable</span>
           </div>
         </div>
         <div className="rounded-2xl border-4 border-[#1a1523] overflow-hidden bg-[#FFF8EC]">

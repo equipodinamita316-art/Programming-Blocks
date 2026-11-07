@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Icon, type IconName } from "./Icon";
+import { SCOPE_EVENT, SCOPE_STORAGE_KEY, scopedKey } from "@/lib/storage";
 
 export type Paso = 0 | 1 | 2 | 3 | 4;
 
@@ -45,11 +46,11 @@ export function StepWizard({
 }
 
 export function stepKey(id: string) {
-  return `bw-step-${id}`;
+  return scopedKey(`step-${id}`);
 }
 
 export function maxStepKey(id: string) {
-  return `bw-step-max-${id}`;
+  return scopedKey(`step-max-${id}`);
 }
 
 export function loadStep(id: string): Paso {
@@ -70,11 +71,13 @@ export function loadMaxStep(id: string): Paso {
 
 function subscribeStep(id: string, callback: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === stepKey(id) || event.key === maxStepKey(id)) callback();
+    if (event.key === stepKey(id) || event.key === maxStepKey(id) || event.key === SCOPE_STORAGE_KEY) callback();
   };
+  window.addEventListener(SCOPE_EVENT, callback);
   window.addEventListener("bw-step-change", callback);
   window.addEventListener("storage", onStorage);
   return () => {
+    window.removeEventListener(SCOPE_EVENT, callback);
     window.removeEventListener("bw-step-change", callback);
     window.removeEventListener("storage", onStorage);
   };

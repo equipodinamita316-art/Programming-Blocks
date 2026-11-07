@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import Link from "next/link";
 import { Bloqui } from "@/components/Bloqui";
 import { Icon } from "@/components/Icon";
 import { createClient } from "@/lib/supabase/client";
@@ -11,41 +12,71 @@ import { appUrl } from "@/lib/supabase/session";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/dashboard";
-  const [mode, setMode] = useState<"login" | "registro">("login");
+  const rawNext = params.get("next") || "/dashboard";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/dashboard";
+  const [mode, setMode] = useState<"login" | "registro" | "reset">("login");
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
-  const [msg, setMsg] = useState("");
+  const [acepto, setAcepto] = useState(false);
+  const paramError = params.get("error");
+  const [msg, setMsg] = useState(
+    paramError
+      ? paramError === "auth"
+        ? "No pudimos completar el inicio de sesión. Intenta de nuevo."
+        : paramError
+      : "",
+  );
   const [msgKind, setMsgKind] = useState<"error" | "ok">("error");
   const [busy, setBusy] = useState(false);
 
   const go = () => router.replace(next);
 
   const submitEmail = async () => {
-    if (!email.includes("@") || pass.length < 6) {
+    if (!email.includes("@")) {
       setMsgKind("error");
-      setMsg("Email válido + contraseña de 6+ caracteres.");
+      setMsg("Escribe un email válido.");
+      return;
+    }
+    if (mode !== "reset" && pass.length < 6) {
+      setMsgKind("error");
+      setMsg("La contraseña necesita 6+ caracteres.");
+      return;
+    }
+    if (mode === "registro" && !acepto) {
+      setMsgKind("error");
+      setMsg("Acepta los términos y la privacidad para crear tu cuenta.");
       return;
     }
     setBusy(true);
     setMsg("");
     try {
       const supabase = createClient();
+      if (mode === "reset") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${appUrl()}/auth/callback?next=${encodeURIComponent("/auth/reset")}`,
+        });
+        if (error) throw error;
+        setMsgKind("ok");
+        setMsg("Te enviamos un enlace para cambiar la contraseña. Revisa tu correo.");
+        return;
+      }
       if (mode === "registro") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password: pass,
           options: {
-            data: { nombre: nombre.trim() || email.split("@")[0] },
+            data: { nombre: nombre.trim() || email.split("@")[0], terminos: true },
             emailRedirectTo: `${appUrl()}/auth/callback?next=${encodeURIComponent(next)}`,
           },
         });
         if (error) throw error;
-        setMsgKind("ok");
-        setMsg(
-          "Revisa tu correo para confirmar (o entra si ya quedó activa la sesión).",
-        );
+        if (!data.session) {
+          setMsgKind("ok");
+          setMsg("Cuenta creada. Revisa tu correo para confirmarla y luego entra.");
+          setMode("login");
+          return;
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email,
@@ -77,7 +108,7 @@ function LoginForm() {
       setBusy(false);
       setMsgKind("error");
       setMsg(
-        "Google aún no está activado en Supabase. Usa email mientras tanto. " +
+        "No se pudo conectar con Google. Intenta de nuevo o usa email. " +
           (e instanceof Error ? e.message : ""),
       );
     }
@@ -97,29 +128,53 @@ function LoginForm() {
           </p>
         </div>
       </div>
-      <button
-        onClick={google}
-        disabled={busy}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-4 border-[#1a1523] font-extrabold py-3 disabled:opacity-50"
-      >
-        <Icon name="globe" size={18} />
-        Continuar con Google
-      </button>
-      <div className="my-3 text-center text-xs font-bold opacity-60">
-        — o con email —
-      </div>
-      <div className="grid grid-cols-2 gap-2 mb-2">
-        {(["login", "registro"] as const).map((m) => (
+      {mode !== "reset" && (
+        <>
           <button
-            key={m}
-            onClick={() => setMode(m)}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border-2 py-2 text-sm font-bold ${mode === m ? "bg-[#1a1523] text-white" : ""}`}
+            onClick={google}
+            disabled={busy}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-4 border-[#1a1523] font-extrabold py-3 disabled:opacity-50"
           >
-            <Icon name={m === "login" ? "key" : "pencil"} size={15} />
-            {m === "login" ? "Entrar" : "Registrarme"}
+            <Icon name="globe" size={18} />
+            Continuar con Google
           </button>
-        ))}
+          <p className="mt-1 text-center text-[11px] opacity-60">
+            Al continuar aceptas los{" "}
+            <Link href="/terminos" className="underline">términos</Link> y la{" "}
+            <Link href="/privacidad" className="underline">privacidad</Link>.
+          </p>
+          <div className="my-3 text-center text-xs font-bold opacity-60">
+            — o con email —
+          </div>
+        </>
+      )}
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        {mode === "reset" ? (
+          <button
+            onClick={() => setMode("login")}
+            className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border-2 py-2 text-sm font-bold"
+          >
+            <Icon name="arrowLeft" size={15} />
+            Volver a entrar
+          </button>
+        ) : (
+          (["login", "registro"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border-2 py-2 text-sm font-bold ${mode === m ? "bg-[#1a1523] text-white" : ""}`}
+            >
+              <Icon name={m === "login" ? "key" : "pencil"} size={15} />
+              {m === "login" ? "Entrar" : "Registrarme"}
+            </button>
+          ))
+        )}
       </div>
+      {mode === "reset" && (
+        <p className="mb-2 text-sm font-bold">
+          Escribe tu email y te enviamos un enlace para crear una contraseña nueva.
+        </p>
+      )}
       {mode === "registro" && (
         <input
           value={nombre}
@@ -135,13 +190,47 @@ function LoginForm() {
         type="email"
         className="w-full rounded-xl border-2 px-3 py-2 text-sm font-bold mb-2 bg-transparent"
       />
-      <input
-        value={pass}
-        onChange={(e) => setPass(e.target.value)}
-        placeholder="Contraseña (6+ caracteres)"
-        type="password"
-        className="w-full rounded-xl border-2 px-3 py-2 text-sm font-bold mb-2 bg-transparent"
-      />
+      {mode !== "reset" && (
+        <input
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          placeholder="Contraseña (6+ caracteres)"
+          type="password"
+          className="w-full rounded-xl border-2 px-3 py-2 text-sm font-bold mb-2 bg-transparent"
+        />
+      )}
+      {mode === "login" && (
+        <button
+          onClick={() => {
+            setMode("reset");
+            setMsg("");
+          }}
+          className="mb-2 text-xs font-bold underline opacity-70"
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+      )}
+      {mode === "registro" && (
+        <label className="mb-2 flex items-start gap-2 text-xs font-bold">
+          <input
+            type="checkbox"
+            checked={acepto}
+            onChange={(e) => setAcepto(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            Acepto los{" "}
+            <Link href="/terminos" className="underline">
+              términos
+            </Link>{" "}
+            y la{" "}
+            <Link href="/privacidad" className="underline">
+              privacidad
+            </Link>
+            . Si soy menor, tengo permiso de mi madre, padre o tutor.
+          </span>
+        </label>
+      )}
       <button
         onClick={submitEmail}
         disabled={busy}
@@ -154,10 +243,15 @@ function LoginForm() {
             Entrar
             <Icon name="rocket" size={16} />
           </>
-        ) : (
+        ) : mode === "registro" ? (
           <>
             Crear cuenta
             <Icon name="party" size={16} />
+          </>
+        ) : (
+          <>
+            Enviar enlace
+            <Icon name="arrowRight" size={16} />
           </>
         )}
       </button>

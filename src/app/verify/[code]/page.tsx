@@ -2,6 +2,7 @@
 
 import { findCert } from "@/lib/store";
 import { verifyCertRemote } from "@/lib/projects";
+import { useSession } from "@/lib/supabase/session";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
@@ -12,6 +13,7 @@ export default function VerifyPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = use(params);
+  const { user, loading } = useSession();
   const [remote, setRemote] = useState<{
     nombre: string;
     nota: number;
@@ -32,8 +34,9 @@ export default function VerifyPage({
       live = false;
     };
   }, [code]);
-  const cert =
-    remote || (typeof window !== "undefined" ? findCert(code) : null);
+  // El fallback local solo aplica a la cuenta activa; nunca a la caché de otra.
+  const localCert = !loading && user ? findCert(code) : null;
+  const cert = remote || localCert;
   const fecha = cert
     ? "fecha" in cert
       ? (cert as { fecha: string }).fecha

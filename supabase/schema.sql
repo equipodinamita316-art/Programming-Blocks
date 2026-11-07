@@ -131,3 +131,9 @@ insert into cursos (id, slug, titulo, descripcion) values
 ('css','css','CSS','Estilo'),
 ('js','js','JavaScript','Lógica')
 on conflict (id) do nothing;
+
+-- IMPORTANTE (v2.1): después de este archivo hay que ejecutar
+-- supabase/migrations/20261027_base_solida.sql
+-- (catálogo de 30 lecciones, visibilidad de proyectos, examen_resultados,
+--  reportes, storage por usuario y RPC issue_cert).
+-- En instalaciones nuevas: schema.sql → migración base sólida.

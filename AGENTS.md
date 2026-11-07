@@ -15,7 +15,7 @@ certificado PDF con QR verificable.
 
 - `src/app/` — `page.tsx` (landing), `dashboard/` (mapa juego), `aprender/[curso]/[leccionId]/` (wizard 5 pasos), `playground/` (Blockly libre), `proyectos/`, `examen/final`, `verify/[code]`, `p/[slug]`, `login/`, `auth/callback/`
 - `src/components/` — `LessonEditor.tsx` (wizard), `LessonGate.tsx` (candado secuencia), `MiniEditor.tsx` (VS Code-like), `BlocklyReal.tsx`, `AssetPanel.tsx`, `FilesModal.tsx`, `PreviewModal.tsx`, `StepWizard.tsx`, `AppShell.tsx`
-- `src/lib/` — `store.ts` (progreso/XP local + nube), `verification.ts`, `quiz.ts`, `exam.ts` (retos y notas del examen), `assets.ts` (IndexedDB + data URLs), `projects.ts` (publicar), `notice.tsx` (toasts/celebración/peligro), `supabase/` (client/server/session), `blockly/` (blocks, generators, scope, toolbox); `src/proxy.ts` (login obligatorio)
+- `src/lib/` — `storage.ts` (scopes locales por usuario), `store.ts` (progreso/XP + nube), `verification.ts`, `quiz.ts`, `exam.ts` (retos y notas del examen), `assets.ts` (IndexedDB + data URLs), `projects.ts` (publicar), `notice.tsx` (toasts/celebración/peligro), `supabase/` (client/server/session), `blockly/` (blocks, generators, scope, toolbox); `src/proxy.ts` (login obligatorio)
 - `src/data/cursos.ts` — 30 lecciones (10 HTML + 10 CSS + 10 JS) con dificultad Facil/Media/Dificil/Boss
 - `supabase/schema.sql` — fuente de verdad del schema (re-ejecutable: usa `drop policy if exists`)
 
@@ -58,16 +58,28 @@ Todo verificado con `npm run build` + `npm run lint` verdes (0 errores).
 - **Fase J — Starter de JS en bloques (HECHA):** `starter.ts` ahora convierte también `<script>` (y JS suelto sin etiqueta, como en algunos Boss) a bloques de lógica: `let/const/var` literales → `bw_js_var`, objetos → `bw_js_obj`, `function` → `bw_js_func`, `id.onclick` → `bw_js_onclick`, `if(...)` → `bw_js_ifelse`, `textContent='literal'` → `bw_js_text`, `console.log` → `bw_js_log`. Los bugs del Boss quedan visibles en los campos (`p>100`, `puntos=10`, `boton`). Arrays/`forEach`/`onsubmit`/`fetch` se ignoran a propósito (no hay bloque fiel y no queremos regalar la solución). `starterXmlForBoss` combina el HTML de `codigoInicial` + el JS roto cuando el Boss solo trae script. `bw_js_var` genera números/booleanos sin comillas.
 - **Fase K — Bloques "Extra" (HECHA):** el catálogo pasa de 65 a 75 bloques. HTML: `bw_table_pro` (colspan + tfoot en una tabla configurable) y `bw_fieldset` (fieldset + legend contenedor); `bw_video` gana `poster` y `bw_head` gana `og:title`. CSS: `bw_css_wrap` (flex-wrap), `bw_css_nth` (nth-child) y `bw_css_radial` (radial-gradient). JS: `bw_js_arr` (crear array), `bw_js_push` (push), `bw_js_filter` (filter), `bw_js_class` (classList add/remove/toggle) y `bw_js_qs` (querySelector). Todos con entradas en `toolbox.ts` y `scope.ts`. Verificado con workspace headless de Blockly (HTML/CSS/JS generados correctos) + `build`/`lint` verdes.
 - **Fase L — `middleware`→`proxy` (HECHA):** `src/middleware.ts` renombrado a `src/proxy.ts` y función `middleware`→`proxy` (Next 16). Sin warning de deprecación en build. Verificado: `/`, `/login` y `/verify/*` dan 200; `/dashboard` sin sesión redirige 307 a `/login?next=%2Fdashboard`.
-- **Pendiente:** despliegue; prueba manual de login Google.
-- **Operativo:** probar login Google end-to-end en navegador (`/login` → Google → dashboard + fila en `profiles`).
-- **Roadmap restante:** despliegue.
+- **Fase M — Base sólida, Fases 1-2 (HECHA; migración aplicada):**
+  - `supabase/migrations/20261027_base_solida.sql`: seed 3 cursos + 30 lecciones, RLS de catálogo/proyectos/storage, `examen_resultados`, `reportes_proyectos`, `visibilidad`/`updated_at`, certificado único y RPC `issue_cert()` (30 lecciones + 3 Boss + f1/f2/f3 ≥90). `schema.sql` documenta ejecutarla después.
+  - `store.ts`: `xpForDone`, `mergeLocalToCloud` baja+sube, no marca éxito si falla, XP = máximo local/nube/real, flag `merged-v3` dentro del scope del usuario, errores visibles; `saveExamCloud`/`getExamCloud` multi-dispositivo; `issueCertCloud` por RPC; `getCloudCerts`; `deleteProjectLocal`.
+  - `projects.ts`: assets en `<uid>/<slug>/`, `visibilidad` (`unlisted` por defecto), caché local tras publicar, `fetchMyProjects`/`fetchMyProjectSlugs`, borrar/privacidad propios, reportes, `fetchSharedProject` solo `publicado=true`.
+  - UI: `/proyectos` nube+local con borrar/privacidad; `/certificado` nube+local; examen guarda fases en `examen_resultados`, hidrata desde nube, emite certificado solo por RPC, exige nube si está configurada; login con reset, consentimiento legal y errores; `/auth/reset`; callback con `next` seguro.
+  - Legal/trust: `/privacidad`, `/terminos`, `/cookies`, `/contacto`, `/cuenta` (exportar datos + solicitud de borrado), footer; `/p/[slug]` público, `noindex` y reporte; landing sin “localhost”; cabeceras de seguridad; `README` real.
+  - Fix: `/p/[slug]` solo usa la plantilla si el slug coincide exacto; los clones (`portafolio-xxxx`) pasan por `LocalView`/nube. `awardExam` acepta `force` tras emitir el certificado para no perder los +500 XP en multi-dispositivo.
+  - Verificado: `npm run build` + `npm run lint` verdes; `/`, `/login`, `/privacidad`, `/terminos`, `/cookies`, `/contacto`, `/p/demo`, `/auth/reset` 200; `/dashboard` y `/proyectos` 307 a login; cabeceras presentes.
+  - `scripts/check-supabase.mjs` + `npm run check:supabase` comprueba catálogo, columnas/tablas nuevas y RPC. **Verde** tras aplicar `20261027_base_solida.sql`.
+- **Fase N — Aislamiento local por usuario (HECHA):** `src/lib/storage.ts` usa `bw:u:<uid>:*` y `bw:g:*`; `SessionProvider` fija el scope antes de `loading=false`; `AppShell` bloquea rutas privadas hasta resolver sesión y remonta el contenido por `user.id`. Progreso, XP, proyectos, certificados, examen, Blockly, pasos y assets usan claves scoped. `mergeLocalToCloud` solo fusiona el scope de la sesión activa. Las claves antiguas (`bw-*`) **no se importan solas**: `LegacyImportBanner` exige escribir el email, las mueve/borra y fuerza un merge (`merged-v3` se limpia) para que el progreso adoptado suba a la nube. `getActiveScope`/`scopedKeys` limitan la exportación de `/cuenta`. Verificado `build` + `lint` verdes, `check:supabase` verde y prueba de scopes en Node (otra cuenta no lee las claves de la primera).
+- **Pendiente operativo:** probar login Google; probar dos dispositivos/RLS/Storage y aislamiento A/B/C; resetear la cuenta de prueba contaminada; sustituir `contacto@blockweb.com`; revisión legal; despliegue.
+- **Roadmap restante:** QA E2E, observabilidad/CI, moderación/admin y despliegue.
+- **Regla de datos locales:** nunca leer/escribir `localStorage` directo para datos de usuario; usar `src/lib/storage.ts` (scope por uid). Las únicas claves globales permitidas son `bw-active-scope`, `bw-legacy-status` y eventos (`bw-*`).
+- **Nota de integridad:** `issue_cert` impide el insert directo de certificados, pero el progreso y los slugs de proyectos se suben desde el cliente. Un usuario con consola podría falsear lecciones/Boss; para anti-fraude real habría que validar proofs/resultados en servidor (fase futura).
 
 ## Comandos
 
 ```bash
-npm run dev    # http://localhost:3000
+npm run dev             # http://localhost:3000
 npm run build
 npm run lint
+npm run check:supabase  # requiere .env.local y la migración aplicada
 ```
 
 ## Reglas del repo

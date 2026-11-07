@@ -3,6 +3,8 @@
 // Archivos del jugador: IndexedDB (blobs) con fallback a memoria.
 // Hoy local; mañana el src se resuelve a Supabase Storage sin cambiar bloques.
 
+import { getScopedJSON, setScopedJSON, SCOPE_EVENT } from "./storage";
+
 export type Asset = { id: string; lessonId: string; name: string; kind: "image" | "video"; mime: string; size: number; createdAt: number };
 
 const DB = "bw-assets-db";
@@ -43,18 +45,15 @@ export async function saveAssetFile(lessonId: string, file: File): Promise<{ ass
   const url = URL.createObjectURL(file);
   memUrl.set(asset.id, url);
   try {
-    const meta = JSON.parse(localStorage.getItem("bw-assets-meta") || "[]");
-    localStorage.setItem("bw-assets-meta", JSON.stringify([...meta, asset].slice(-60)));
+    const meta = getScopedJSON<Asset[]>("assets-meta", []);
+    setScopedJSON("assets-meta", [...meta, asset].slice(-60));
     window.dispatchEvent(new Event("bw-assets"));
   } catch {}
   return { asset, url };
 }
 
 export async function listAssets(lessonId?: string): Promise<{ asset: Asset; url: string }[]> {
-  let metas: Asset[] = [];
-  try {
-    metas = JSON.parse(localStorage.getItem("bw-assets-meta") || "[]");
-  } catch { metas = []; }
+  let metas: Asset[] = getScopedJSON<Asset[]>("assets-meta", []);
   if (lessonId) metas = metas.filter((m) => m.lessonId === lessonId || m.lessonId === "global");
   const out: { asset: Asset; url: string }[] = [];
   try {
@@ -98,8 +97,8 @@ export async function deleteAsset(id: string) {
     });
   } catch {}
   try {
-    const meta = JSON.parse(localStorage.getItem("bw-assets-meta") || "[]").filter((m: Asset) => m.id !== id);
-    localStorage.setItem("bw-assets-meta", JSON.stringify(meta));
+    const meta = getScopedJSON<Asset[]>("assets-meta", []).filter((m) => m.id !== id);
+    setScopedJSON("assets-meta", meta);
     const u = memUrl.get(id);
     if (u) URL.revokeObjectURL(u);
     memUrl.delete(id);
@@ -169,10 +168,7 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 // Convierte todos los assets conocidos a data URLs y publica el mapa global.
 // Llamar en background tras listar/subir; avisa con evento para re-emitir previews.
 export async function primeDataUrls(): Promise<Record<string, string>> {
-  let metas: Asset[] = [];
-  try {
-    metas = JSON.parse(localStorage.getItem("bw-assets-meta") || "[]");
-  } catch { metas = []; }
+  const metas: Asset[] = getScopedJSON<Asset[]>("assets-meta", []);
   const urls: Record<string, string> = {};
   await Promise.all(metas.map(async (m) => {
     const data = await getAssetDataUrl(m.id);
@@ -184,4 +180,18 @@ export async function primeDataUrls(): Promise<Record<string, string>> {
     window.dispatchEvent(new Event("bw-assets-ready"));
   } catch {}
   return urls;
+}
+
+
+// Al cambiar de cuenta, no reutilices blobs ni data URLs de la sesión anterior.
+if (typeof window !== "undefined") {
+  window.addEventListener(SCOPE_EVENT, () => {
+    memUrl.forEach((url) => {
+      try { URL.revokeObjectURL(url); } catch {}
+    });
+    memUrl.clear();
+    memBlob.clear();
+    memData.clear();
+    window.dispatchEvent(new Event("bw-assets"));
+  });
 }

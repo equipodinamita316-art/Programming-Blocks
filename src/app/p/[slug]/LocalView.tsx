@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import { getProjects } from "@/lib/store";
 import { fetchSharedProject } from "@/lib/projects";
+import { useSession } from "@/lib/supabase/session";
 import { Icon } from "@/components/Icon";
 
 export function LocalView({ slug }: { slug: string }) {
-  const [html, setHtml] = useState<string | null>(null);
+  const { user, loading } = useSession();
+  const [html, setHtml] = useState<string | null | undefined>(undefined);
   const [shared, setShared] = useState(false);
   useEffect(() => {
     let live = true;
+    if (loading) return;
     (async () => {
       const remote = await fetchSharedProject(slug);
       if (!live) return;
@@ -24,8 +27,12 @@ export function LocalView({ slug }: { slug: string }) {
     return () => {
       live = false;
     };
-  }, [slug]);
-  if (html === null)
+  }, [slug, loading, user?.id]);
+
+  if (loading) {
+    return <p className="text-sm opacity-70">Buscando proyecto...</p>;
+  }
+  if (html === undefined)
     return (
       <p className="text-sm opacity-70">
         Buscando proyecto... (nube primero, luego este dispositivo)

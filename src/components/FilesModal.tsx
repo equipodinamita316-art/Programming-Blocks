@@ -3,18 +3,13 @@
 import { useEffect, useState } from "react";
 import { AssetPanel } from "./AssetPanel";
 import { Icon } from "./Icon";
+import { getScopedJSON } from "@/lib/storage";
 
 function countAssets(lessonId: string): number {
-  try {
-    const metas = JSON.parse(
-      localStorage.getItem("bw-assets-meta") || "[]",
-    ) as { lessonId: string }[];
-    return metas.filter(
-      (m) => m.lessonId === lessonId || m.lessonId === "global",
-    ).length;
-  } catch {
-    return 0;
-  }
+  const metas = getScopedJSON<{ lessonId: string }[]>("assets-meta", []);
+  return metas.filter(
+    (m) => m.lessonId === lessonId || m.lessonId === "global",
+  ).length;
 }
 
 // Contador vivo de archivos (se actualiza con el evento bw-assets).

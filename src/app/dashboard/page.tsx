@@ -19,6 +19,7 @@ const ORDER = ["html", "css", "js"] as const;
 export default function Dashboard() {
   const [done, setDone] = useState<string[]>(() => getDone());
   const [mergeMsg, setMergeMsg] = useState("");
+  const [mergeErr, setMergeErr] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const { user } = useSession();
   useEffect(() => {
@@ -29,13 +30,21 @@ export default function Dashboard() {
   useEffect(() => {
     if (!user) return;
     mergeLocalToCloud()
-      .then(({ merged, already }) => {
+      .then(({ merged, already, error }) => {
+        if (error) {
+          setMergeErr(true);
+          setMergeMsg(error);
+          return;
+        }
         if (merged > 0 && !already) {
           setDone(getDone());
           setMergeMsg(`Avance fusionado a tu cuenta: ${merged} lecciones.`);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setMergeErr(true);
+        setMergeMsg("No se pudo sincronizar tu avance.");
+      });
   }, [user]);
 
   const courses = getCourseProgress();
@@ -71,8 +80,8 @@ export default function Dashboard() {
             30 niveles en orden · {done.length}/{LECCIONES.length} lecciones
           </p>
           {mergeMsg && (
-            <p className="flex items-center gap-1.5 text-xs font-bold text-green-700">
-              <Icon name="cloud" size={13} />
+            <p className={`flex items-center gap-1.5 text-xs font-bold ${mergeErr ? "text-red-700" : "text-green-700"}`}>
+              <Icon name={mergeErr ? "warning" : "cloud"} size={13} />
               {mergeMsg}
             </p>
           )}

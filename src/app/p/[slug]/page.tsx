@@ -1,6 +1,11 @@
 import { PLANTILLAS } from "@/data/cursos";
 import { LocalView } from "./LocalView";
+import { ReportProject } from "./ReportProject";
 import { Icon } from "@/components/Icon";
+
+export const metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function PublicPage({
   params,
@@ -12,7 +17,7 @@ export default async function PublicPage({
   let title = slug;
 
   // Plantilla base
-  const base = PLANTILLAS.find((p) => slug.startsWith(p.slug));
+  const base = PLANTILLAS.find((p) => slug === p.slug);
   if (base) {
     html = base.html;
     title = base.nombre;
@@ -37,6 +42,15 @@ export default async function PublicPage({
       ) : (
         <LocalView slug={slug} />
       )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-1 text-xs opacity-60">
+          <Icon name="shield" size={13} />
+          {base
+            ? "Plantilla oficial de BLOCKWEB."
+            : "Página creada por un usuario. No indexada en buscadores."}
+        </span>
+        {!base && <ReportProject slug={slug} />}
+      </div>
     </div>
   );
 }

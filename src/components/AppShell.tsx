@@ -2,12 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Fragment, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { Bloqui } from "./Bloqui";
 import { Icon, type IconName } from "./Icon";
+import { LegacyImportBanner } from "./LegacyImportBanner";
 import { getLevel, getXP } from "@/lib/store";
+import { SCOPE_EVENT } from "@/lib/storage";
 import { useSession } from "@/lib/supabase/session";
 import { useRouter } from "next/navigation";
+
+function subscribeXP(callback: () => void) {
+  window.addEventListener("bw-xp", callback);
+  window.addEventListener("storage", callback);
+  window.addEventListener(SCOPE_EVENT, callback);
+  return () => {
+    window.removeEventListener("bw-xp", callback);
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(SCOPE_EVENT, callback);
+  };
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -23,23 +36,17 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const path = usePathname() || "/";
   const router = useRouter();
   const { user, loading, signOut } = useSession();
-  const [xp, setXp] = useState(() => getXP());
+  const xp = useSyncExternalStore(
+    subscribeXP,
+    () => (loading ? 0 : getXP()),
+    () => 0,
+  );
   const [open, setOpen] = useState(false);
 
   const salir = async () => {
     await signOut();
     router.replace("/login");
   };
-
-  useEffect(() => {
-    const update = () => setXp(getXP());
-    window.addEventListener("bw-xp", update);
-    window.addEventListener("storage", update);
-    return () => {
-      window.removeEventListener("bw-xp", update);
-      window.removeEventListener("storage", update);
-    };
-  }, [path]);
 
   // El panel se cierra manual (☰/✕) o con Esc; al navegar se queda abierto.
 
@@ -63,6 +70,24 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const focusMode =
     path.startsWith("/aprender/") || path.startsWith("/examen/");
 
+  const privateRoute =
+    path.startsWith("/dashboard") ||
+    path.startsWith("/aprender/") ||
+    path.startsWith("/examen/") ||
+    path.startsWith("/playground") ||
+    path.startsWith("/proyectos") ||
+    path.startsWith("/certificado") ||
+    path.startsWith("/cuenta");
+
+  // No renderices páginas privadas hasta fijar el scope del usuario real.
+  if (loading && privateRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 font-extrabold">
+        Cargando BLOCKWEB...
+      </div>
+    );
+  }
+
   // --- Modo enfoque: tira mínima, única salida al dashboard ---
   if (focusMode) {
     return (
@@ -84,7 +109,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 md:px-6 py-4 md:py-6">
-          {children}
+          <Fragment key={user?.id ?? "guest"}>{children}</Fragment>
         </main>
       </div>
     );
@@ -232,7 +257,16 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 pb-24 lg:pb-8 w-full max-w-[1400px] mx-auto px-4 md:px-6 py-4 md:py-6">
-          {children}
+          {user && <LegacyImportBanner key={user.id} />}
+          <Fragment key={user?.id ?? "guest"}>{children}</Fragment>
+          <footer className="mt-8 flex flex-wrap gap-x-4 gap-y-1 border-t-2 border-[#1a1523]/20 pt-3 text-xs font-bold opacity-70">
+            <span>© 2026 BLOCKWEB</span>
+            <Link href="/privacidad" className="underline">Privacidad</Link>
+            <Link href="/terminos" className="underline">Términos</Link>
+            <Link href="/cookies" className="underline">Cookies</Link>
+            <Link href="/contacto" className="underline">Contacto</Link>
+            {user && <Link href="/cuenta" className="underline">Mi cuenta</Link>}
+          </footer>
         </main>
 
         {/* Bottom bar móvil */}

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/", "/login", "/verify"];
+const PUBLIC = ["/", "/login", "/verify", "/p", "/privacidad", "/terminos", "/cookies", "/contacto"];
 
 export async function proxy(request: NextRequest) {
   const res = NextResponse.next({ request });

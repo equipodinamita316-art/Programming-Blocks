@@ -8,13 +8,18 @@ import {
   awardExam,
   getCourseProgress,
   getEligibility,
+  getExamCloud,
+  issueCertCloud,
+  mergeLocalToCloud,
   saveCert,
-  saveCertCloud,
+  saveExamCloud,
 } from "@/lib/store";
-import { publishProject } from "@/lib/projects";
+import { fetchMyProjectSlugs, publishProject } from "@/lib/projects";
+import { useSession } from "@/lib/supabase/session";
 import { MiniEditor } from "@/components/MiniEditor";
 import { Icon, type IconName } from "@/components/Icon";
 import { useNotice } from "@/lib/notice";
+import { getScopedItem, setScopedItem } from "@/lib/storage";
 import type { Generated } from "@/components/BlocklyReal";
 import {
   RETOS,
@@ -32,6 +37,7 @@ import {
 
 const F1_MIN = 20;
 const F2_MIN = 15;
+const CLOUD = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
 function useCountdown(active: boolean, minutes: number, onDone: () => void) {
   const [left, setLeft] = useState(minutes * 60);
@@ -56,6 +62,8 @@ function useCountdown(active: boolean, minutes: number, onDone: () => void) {
 }
 
 export default function ExamenFinal() {
+  const { user } = useSession();
+  const { notify } = useNotice();
   const [nombre, setNombre] = useState("");
   const [fase, setFase] = useState<1 | 2 | 3>(1);
   const [mounted, setMounted] = useState(false);
@@ -90,9 +98,7 @@ export default function ExamenFinal() {
     setF1(getFase(1));
     setF2(getFase(2));
     setF3(getFase(3));
-    try {
-      setNombre(localStorage.getItem("bw-exam-nombre") || "");
-    } catch {}
+    setNombre(getScopedItem("exam-nombre") || "");
     const h = () => {
       setElig(getEligibility());
       setCourses(getCourseProgress());
@@ -100,6 +106,52 @@ export default function ExamenFinal() {
     window.addEventListener("bw-xp", h);
     return () => window.removeEventListener("bw-xp", h);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    mergeLocalToCloud().then(async ({ error }) => {
+      if (!live) return;
+      if (error) notify(error, "error");
+      setElig(getEligibility());
+      setCourses(getCourseProgress());
+      const cloudExam = await getExamCloud();
+      if (!live || !cloudExam) return;
+      if (cloudExam.f1 != null && (!f1 || cloudExam.f1 > f1.score)) {
+        setF1({ score: cloudExam.f1 });
+        saveFase(1, { score: cloudExam.f1 });
+      }
+      if (cloudExam.f2 != null && (!f2 || cloudExam.f2 > f2.score)) {
+        setF2({ score: cloudExam.f2 });
+        saveFase(2, { score: cloudExam.f2 });
+      }
+      const s3 = cloudExam.f3;
+      if (s3 != null && (!f3 || s3 > f3.score)) {
+        setF3((prev) => ({ score: s3, extra: prev?.extra }));
+        saveFase(3, { score: s3 });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [user, notify, f1, f2, f3]);
+
+  // Los Boss pueden estar en la nube aunque este dispositivo no tenga el proyecto local.
+  useEffect(() => {
+    if (!mounted || !user) return;
+    let live = true;
+    fetchMyProjectSlugs().then((slugs) => {
+      if (!live) return;
+      const cloudBoss = ["html-10", "css-10", "js-10"].filter((b) => slugs.some((s) => s.includes(b))).length;
+      setElig((prev) => {
+        const bossProjects = Math.max(prev.bossProjects, cloudBoss);
+        return { ...prev, bossProjects, eligible: prev.done === prev.total && bossProjects >= 3 };
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [mounted, user]);
 
   const quiz = useMemo(() => pickQuiz(EXAMEN_BANCO, seed), [seed]);
   const reto = useMemo(() => RETOS[getAttempts() % RETOS.length], [mounted]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -215,13 +267,39 @@ export default function ExamenFinal() {
   }
 
   const graduar = async (s1: number, s2: number, s3: number, slug: string) => {
-    const nota = notaFinal(s1, s2, s3);
-    const codigo = `BW-2026-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-    awardExam(nombre);
-    void saveCertCloud(codigo, nota);
+    const localNota = notaFinal(s1, s2, s3);
+    let codigo = "";
+    let nota = localNota;
+    let nombreFinal = nombre.trim();
+
+    if (CLOUD) {
+      const saved = await saveExamCloud(s1, s2, s3);
+      if (!saved) {
+        notify("No se pudo guardar el examen en la nube. Revisa tu sesión y la migración de Supabase.", "error");
+        return;
+      }
+      const cert = await issueCertCloud();
+      if (!cert) {
+        notify("No se pudo emitir el certificado. Revisa que tus 30 lecciones y tus 3 Boss estén sincronizados en la nube.", "error");
+        return;
+      }
+      codigo = cert.codigo;
+      nota = cert.nota;
+      nombreFinal = cert.nombre || nombreFinal;
+    } else {
+      codigo = `BW-2026-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    }
+
+    if (!nombreFinal.trim()) {
+      notify("Falta tu nombre para el certificado", "error");
+      return;
+    }
+    setNombre(nombreFinal);
+    setScopedItem("exam-nombre", nombreFinal);
+    awardExam(nombreFinal, true);
     const url = `${location.origin}/verify/${codigo}`;
     const qr = await QRCode.toDataURL(url);
-    saveCert({ codigo, nombre, nota, fecha: new Date().toISOString() });
+    saveCert({ codigo, nombre: nombreFinal, nota, fecha: new Date().toISOString() });
     const m = medal(getAttempts());
     setRes({
       nota,
@@ -247,13 +325,17 @@ export default function ExamenFinal() {
         value={nombre}
         onChange={(e) => {
           setNombre(e.target.value);
-          try {
-            localStorage.setItem("bw-exam-nombre", e.target.value);
-          } catch {}
+          setScopedItem("exam-nombre", e.target.value);
         }}
         placeholder="Tu nombre para el certificado"
         className="rounded-2xl border-4 border-[#1a1523] px-4 py-3 font-bold bg-white"
       />
+      {user && (
+        <p className="text-xs font-bold opacity-70">
+          El certificado se emitirá a nombre de tu cuenta:{" "}
+          {user.user_metadata?.nombre || user.email}
+        </p>
+      )}
       <div className="grid grid-cols-3 gap-2">
         {([1, 2, 3] as const).map((f) => {
           const passed = f === 1 ? !!f1 : f === 2 ? !!f2 : !!f3;
@@ -297,6 +379,11 @@ export default function ExamenFinal() {
             saveFase(1, { score: s });
             setF1({ score: s });
             setFase(2);
+            if (CLOUD) {
+              void saveExamCloud(s, f2?.score ?? null, f3?.score ?? null).then((ok) => {
+                if (!ok) notify("No se pudo guardar la fase 1 en la nube. Revisa la migración de Supabase.", "error");
+              });
+            }
           }}
         />
       )}
@@ -307,6 +394,11 @@ export default function ExamenFinal() {
             saveFase(2, { score: s });
             setF2({ score: s });
             setFase(3);
+            if (CLOUD) {
+              void saveExamCloud(f1.score, s, f3?.score ?? null).then((ok) => {
+                if (!ok) notify("No se pudo guardar la fase 2 en la nube. Revisa la migración de Supabase.", "error");
+              });
+            }
           }}
         />
       )}
@@ -597,6 +689,10 @@ function RondaProyecto({
         html: gen.srcDoc,
         bloques: gen.types,
       });
+      if (CLOUD && !res.cloud) {
+        notify("No se pudo publicar en la nube. Revisa tu sesión y la migración de Supabase antes de graduarte.", "error");
+        return;
+      }
       celebrate({
         title: "¡Sitio publicado!",
         sub: res.message,

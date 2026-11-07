@@ -1,6 +1,7 @@
 import type { ExamenPregunta } from "@/data/cursos";
 import { shuffleQuiz } from "./quiz";
 import { FUNCTIONAL_JS } from "./verification";
+import { getScopedItem, setScopedItem } from "./storage";
 
 // ---------- Selección balanceada: 7 html + 6 css + 6 js + 6 mix = 25 ----------
 export function pickQuiz(bank: ExamenPregunta[], seed: number): ExamenPregunta[] {
@@ -23,9 +24,10 @@ export function quizScore(quiz: ExamenPregunta[], ans: Record<number, number>): 
 export type FaseScore = { score: number; extra?: string };
 
 export function getFase(n: 1 | 2 | 3): FaseScore | null {
+  const raw = getScopedItem(`exam-f${n}`);
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(`bw-exam-f${n}`);
-    return raw ? (JSON.parse(raw) as FaseScore) : null;
+    return JSON.parse(raw) as FaseScore;
   } catch {
     return null;
   }
@@ -33,24 +35,18 @@ export function getFase(n: 1 | 2 | 3): FaseScore | null {
 
 export function saveFase(n: 1 | 2 | 3, s: FaseScore) {
   try {
-    localStorage.setItem(`bw-exam-f${n}`, JSON.stringify(s));
+    setScopedItem(`exam-f${n}`, JSON.stringify(s));
     window.dispatchEvent(new Event("bw-xp"));
   } catch {}
 }
 
 export function getAttempts(): number {
-  try {
-    return Number(localStorage.getItem("bw-exam-attempts") || 0);
-  } catch {
-    return 0;
-  }
+  return Number(getScopedItem("exam-attempts") || 0);
 }
 
 export function addAttempt(): number {
   const n = getAttempts() + 1;
-  try {
-    localStorage.setItem("bw-exam-attempts", String(n));
-  } catch {}
+  setScopedItem("exam-attempts", String(n));
   return n;
 }
 

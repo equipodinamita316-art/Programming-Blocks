@@ -16,7 +16,8 @@ export const FUNCTIONAL_JS = new Set([
   "bw_js_list", "bw_js_validate", "bw_js_save", "bw_js_fetch", "bw_js_level",
   "bw_js_win", "bw_js_timer",
   "bw_js_ifelse", "bw_js_repeat", "bw_js_func", "bw_js_call", "bw_js_onclick",
-  "bw_js_settimeout", "bw_js_obj",
+  "bw_js_settimeout", "bw_js_obj", "bw_js_arr", "bw_js_push", "bw_js_filter",
+  "bw_js_class", "bw_js_qs",
 ]);
 
 export type CheckResult = { id: string; label: string; ok: boolean; hint: string };
