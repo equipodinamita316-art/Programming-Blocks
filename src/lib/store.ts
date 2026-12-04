@@ -196,7 +196,11 @@ export function getEligibility(): { done: number; total: number; pct: number; bo
   const total = LECCIONES.length;
   const pct = total === 0 ? 0 : Math.round((done.length / total) * 100);
   const slugs = getProjects().map((p) => p.slug);
-  const bossProjects = ["html-10", "css-10", "js-10"].filter((b) => slugs.some((s) => s.includes(b))).length;
+  const bossProjects = [
+    ["html-20", "html-10"],
+    ["css-25", "css-10"],
+    ["js-30", "js-10"],
+  ].filter((keys) => keys.some((b) => slugs.some((s) => s.includes(b)))).length;
   return { done: done.length, total, pct, bossProjects, eligible: done.length === total && bossProjects >= 3 };
 }
 
@@ -415,6 +419,9 @@ export async function issueCertCloud(): Promise<{ codigo: string; nota: number; 
 }
 
 export function appUrl() {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
   return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 }
 

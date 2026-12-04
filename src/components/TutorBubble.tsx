@@ -1,42 +1,60 @@
 "use client";
 
-import { TUTORES, type TutorId } from "@/lib/tutores";
+import {
+  getCharacterPose,
+  PERSONAJES,
+  type ActorId,
+  type TutorPose,
+} from "@/lib/tutores";
 
 export function TutorBubble({
   who,
   label,
   text,
+  pose,
   className = "",
 }: {
-  who: TutorId;
+  who: ActorId;
   label: string;
   text: string;
+  pose?: TutorPose;
   className?: string;
 }) {
-  const t = TUTORES[who];
+  const t = PERSONAJES[who];
+  const resolvedPose: TutorPose =
+    pose ??
+    (label.toLowerCase().includes("pista")
+      ? "think"
+      : label.toLowerCase().includes("boss")
+        ? "cheer"
+        : "wave");
+  const avatarSrc = getCharacterPose(who, resolvedPose);
+
   return (
-    <div className={`flex items-end gap-2 ${className}`} role="note">
+    <div className={`flex items-end gap-3 ${className}`} role="note">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={t.avatar}
-        alt={t.nombre}
-        width={64}
-        height={64}
+        src={avatarSrc}
+        alt={`${t.nombre} (${t.rol})`}
+        width={72}
+        height={72}
         draggable={false}
-        className="h-16 w-16 shrink-0 select-none object-contain"
+        className="h-[72px] w-[72px] shrink-0 select-none object-contain"
       />
-      <div className="relative flex-1 rounded-2xl border-2 border-[#1a1523] bg-white px-3 py-2 block-shadow-sm">
+      <div className="relative flex-1 rounded-2xl bg-[#fff8ec] px-4 py-2.5">
         <span
           aria-hidden
-          className="absolute -left-[8px] bottom-3 h-3 w-3 rotate-45 border-b-2 border-l-2 border-[#1a1523] bg-white"
+          className="absolute -left-[6px] bottom-4 h-3.5 w-3.5 rotate-45 bg-[#fff8ec]"
         />
         <p
-          className="text-[11px] font-extrabold uppercase tracking-wide"
+          className="text-xs font-extrabold uppercase tracking-wide"
           style={{ color: t.color }}
         >
           {t.nombre} · {label}
         </p>
-        <p className="text-sm leading-snug">{text}</p>
+        <p className="mt-0.5 text-sm font-medium leading-snug text-[#1a1523]">
+          {text}
+        </p>
       </div>
     </div>
   );

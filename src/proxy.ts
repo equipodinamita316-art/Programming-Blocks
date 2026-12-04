@@ -19,19 +19,24 @@ export async function proxy(request: NextRequest) {
   });
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
+  if (path.startsWith("/_next")) return res;
   const isPublic = PUBLIC.some((p) => path === p || path.startsWith(p + "/")) || path.startsWith("/auth/");
 
+  const host =
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    request.nextUrl.host;
+  const proto =
+    request.headers.get("x-forwarded-proto") ||
+    request.nextUrl.protocol.replace(":", "") ||
+    "http";
+  const origin = `${proto}://${host}`;
+
   if (!user && !isPublic) {
-    const login = request.nextUrl.clone();
-    login.pathname = "/login";
-    login.searchParams.set("next", path);
-    return NextResponse.redirect(login);
+    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(path)}`, origin));
   }
   if (user && path === "/login") {
-    const dash = request.nextUrl.clone();
-    dash.pathname = "/dashboard";
-    dash.search = "";
-    return NextResponse.redirect(dash);
+    return NextResponse.redirect(new URL("/dashboard", origin));
   }
   return res;
 }

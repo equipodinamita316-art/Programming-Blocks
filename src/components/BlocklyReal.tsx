@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Block, WorkspaceSvg } from "blockly";
 import { BLOCK_DEFS } from "@/lib/blockly/blocks";
 import { generateFromBlocks, combineSrcDoc } from "@/lib/blockly/generators";
+import type { BlockSnapshot } from "@/lib/blockly/diagnostics";
 import {
   ALLOW,
+  ALLOW_FAMILY,
   getToolboxForCurso,
   getDisplayToolbox,
   getDisplayToolboxAny,
@@ -14,6 +16,7 @@ import {
 import type { CursoSlug } from "@/lib/store";
 import { scopedKey } from "@/lib/storage";
 import { Icon } from "./Icon";
+import { BlocklyCanvasSkeleton } from "./LoadingStates";
 
 export type Generated = {
   html: string;
@@ -23,6 +26,7 @@ export type Generated = {
   count: number;
   types: string[];
   purged: string[];
+  snapshots?: BlockSnapshot[];
 };
 
 export function BlocklyReal({
@@ -64,22 +68,33 @@ export function BlocklyReal({
         const Blockly = await import("blockly");
         if (disposed || !container) return;
 
-        if (!Blockly.Blocks["bw_h"]) {
-          Blockly.defineBlocksWithJsonArray(
-            BLOCK_DEFS as Parameters<
-              typeof Blockly.defineBlocksWithJsonArray
-            >[0],
-          );
-        }
+        // En Blockly 13 field_colour no viene registrado en el core; lo registramos como fallback
+        // por si algún bloque en caché o XML lo solicita.
+        try {
+          const reg = Blockly.fieldRegistry as unknown as {
+            register: (type: string, cls: unknown) => void;
+          };
+          reg.register("field_colour", Blockly.FieldTextInput);
+        } catch {}
+
+        Blockly.defineBlocksWithJsonArray(
+          BLOCK_DEFS as Parameters<
+            typeof Blockly.defineBlocksWithJsonArray
+          >[0],
+        );
 
         const toolbox = curso
           ? displayFamily != null
-            ? getDisplayToolbox(curso, displayFamily)
-            : getToolboxForCurso(curso)
+            ? getDisplayToolbox(curso, displayFamily, lessonId)
+            : getToolboxForCurso(curso, lessonId)
           : displayFamily != null
             ? getDisplayToolboxAny(displayFamily)
             : (await import("@/lib/blockly/toolbox")).TOOLBOX;
-        const allow = curso ? ALLOW[curso] : null;
+        const allow = displayFamily
+          ? ALLOW_FAMILY[displayFamily]
+          : curso
+            ? ALLOW[curso]
+            : null;
 
         // Anti-zombie: si quedó una inyección previa en el contenedor, eliminarla
         // antes de inyectar (evita toolboxes duplicadas fuera de su recuadro).
@@ -149,6 +164,31 @@ export function BlocklyReal({
           sweepStaleScrollbars();
           const blocks = workspace.getAllBlocks(false);
           const types = blocks.map((b) => b.type);
+          const snapshots: BlockSnapshot[] = blocks.map((b) => {
+            const fields: Record<string, string> = {};
+            const emptyStatements: string[] = [];
+            for (const inp of b.inputList) {
+              for (const fld of inp.fieldRow) {
+                if (fld.name) {
+                  fields[fld.name] = String(fld.getValue() ?? "");
+                }
+              }
+              if (
+                inp.name &&
+                inp.connection &&
+                inp.type === Blockly.inputs.inputTypes.STATEMENT &&
+                !inp.connection.targetBlock()
+              ) {
+                emptyStatements.push(inp.name);
+              }
+            }
+            return {
+              id: b.id,
+              type: b.type,
+              fields,
+              emptyStatements,
+            };
+          });
           const { html, css, js } = generateFromBlocks(workspace.getTopBlocks(true));
           // hidrata assets: reemplaza CUALQUIER src del data-asset con la URL fresca
           // (data: tras primeDataUrls; blob: solo como fallback transitorio)
@@ -173,6 +213,7 @@ export function BlocklyReal({
             count: blocks.length,
             types,
             purged: [],
+            snapshots,
           });
           try {
             localStorage.setItem(
@@ -191,7 +232,7 @@ export function BlocklyReal({
           } else if (starterXml) {
             const dom = Blockly.utils.xml.textToDom(starterXml);
             Blockly.Xml.domToWorkspace(dom, workspace);
-          } else if (!curso) {
+          } else if (!curso && (!displayFamily || displayFamily === "html")) {
             const xmlText = `<xml><block type="bw_h" x="20" y="20"><field name="LEVEL">h1</field><field name="TEXT">Mi página gamer</field></block></xml>`;
             const dom = Blockly.utils.xml.textToDom(xmlText);
             Blockly.Xml.domToWorkspace(dom, workspace);
@@ -248,23 +289,43 @@ export function BlocklyReal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curso, lessonId, starterXml, storageSuffix, storageKey]);
 
-  const clear = () => {
+  const resetStarter = async () => {
     try {
-      wsRef.current?.clear();
+      if (!wsRef.current || !starterXml) return;
+      const Blockly = await import("blockly");
+      wsRef.current.clear();
       localStorage.removeItem(storageKey);
+      const dom = Blockly.utils.xml.textToDom(starterXml);
+      Blockly.Xml.domToWorkspace(dom, wsRef.current);
+      emitRef.current?.();
     } catch {}
   };
 
   // Las tabs del MiniEditor filtran lo visible (no borran nada ya construido)
   useEffect(() => {
-    try {
-      if (!wsRef.current) return;
-      const tb = curso
-        ? getDisplayToolbox(curso, displayFamily ?? null)
-        : getDisplayToolboxAny(displayFamily ?? null);
-      wsRef.current.updateToolbox(tb as unknown as Element);
-    } catch {}
-  }, [displayFamily, curso]);
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!wsRef.current) return;
+        const Blockly = await import("blockly");
+        if (cancelled || !wsRef.current) return;
+        if (BLOCK_DEFS.some((d) => !Blockly.Blocks[d.type as string])) {
+          Blockly.defineBlocksWithJsonArray(
+            BLOCK_DEFS as Parameters<
+              typeof Blockly.defineBlocksWithJsonArray
+            >[0],
+          );
+        }
+        const tb = curso
+          ? getDisplayToolbox(curso, displayFamily ?? null, lessonId)
+          : getDisplayToolboxAny(displayFamily ?? null);
+        wsRef.current.updateToolbox(tb as unknown as Element);
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [displayFamily, curso, lessonId]);
 
   // Cuando llegan las data URLs de assets, re-emite para que previews y
   // publicados usen data: en vez de blob: (válidos en sandbox opaco)
@@ -276,6 +337,26 @@ export function BlocklyReal({
     return () => window.removeEventListener("bw-assets-ready", h);
   }, []);
 
+  useEffect(() => {
+    const onLoadXml = async (ev: Event) => {
+      const detail = (ev as CustomEvent<{ suffix?: string; xml: string }>).detail;
+      if (!detail || detail.suffix !== storageSuffix) return;
+      const ws = wsRef.current;
+      if (!ws) return;
+      try {
+        const Blockly = await import("blockly");
+        ws.clear();
+        if (detail.xml.trim()) {
+          const dom = Blockly.utils.xml.textToDom(detail.xml);
+          Blockly.Xml.domToWorkspace(dom, ws);
+        }
+        emitRef.current?.();
+      } catch {}
+    };
+    window.addEventListener("bw-load-xml", onLoadXml);
+    return () => window.removeEventListener("bw-load-xml", onLoadXml);
+  }, [storageSuffix]);
+
   if (err)
     return (
       <div className="flex items-center gap-2 p-4 rounded-2xl border-2 border-red-500 text-sm">
@@ -286,34 +367,32 @@ export function BlocklyReal({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 text-xs font-bold opacity-70">
-        <span className="flex items-center gap-1.5">
-          {ready ? (
-            <>
-              <Icon name="circle" size={11} className="fill-green-500 text-green-500" />
-              Bloques {curso ? curso.toUpperCase() + " " : ""}· drag &amp; drop
-            </>
-          ) : (
-            <>
-              <Icon name="hourglass" size={14} />
-              Cargando Blockly...
-            </>
-          )}
-        </span>
-        <button onClick={clear} className="ml-auto underline">
-          Limpiar
-        </button>
-      </div>
+      {starterXml && (
+        <div className="flex items-center gap-2 text-xs font-bold opacity-70">
+          <div className="ml-auto flex items-center gap-3">
+            <button type="button" onClick={resetStarter} className="underline">
+              Reiniciar
+            </button>
+          </div>
+        </div>
+      )}
       {purged.length > 0 && (
         <div className="flex items-center gap-1.5 rounded-xl border-2 border-red-500 bg-red-50 p-2 text-xs font-bold">
           <Icon name="brush" size={14} />
           Bloques no permitidos eliminados: {purged.join(", ")}
         </div>
       )}
-      <div
-        ref={divRef}
-        className="relative w-full h-[420px] md:h-[520px] rounded-2xl border-4 border-[#1a1523] bg-white overflow-hidden"
-      />
+      <div className="relative">
+        {!ready && (
+          <div className="pointer-events-none absolute inset-0 z-10">
+            <BlocklyCanvasSkeleton />
+          </div>
+        )}
+        <div
+          ref={divRef}
+          className="relative isolate z-0 w-full h-[420px] md:h-[520px] rounded-2xl border-4 border-[#1a1523] bg-white overflow-hidden"
+        />
+      </div>
     </div>
   );
 }

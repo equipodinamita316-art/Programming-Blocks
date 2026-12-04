@@ -100,28 +100,121 @@ function nodeToSpec(n: Node, labels: Record<string, string>, wrapLabel?: string)
     case "h4":
     case "h5":
     case "h6": {
-      const lvl = ["h1", "h2", "h3"].includes(n.tag) ? n.tag : "h3";
+      const lvl = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(n.tag) ? n.tag : "h3";
       return { type: "bw_h", fields: { LEVEL: lvl, ID: a.id || "", TEXT: text || "Título" } };
     }
-    case "p":
+    case "p": {
+      const fmtTags = ["strong", "em", "b", "i", "mark", "small", "del", "ins", "sub", "sup"];
+      if (n.children.length === 1 && fmtTags.includes(n.children[0].tag) && !text) {
+        return {
+          type: "bw_text_format",
+          fields: { TAG: n.children[0].tag, TEXT: n.children[0].text.trim() || "Texto" },
+        };
+      }
       return { type: "bw_p", fields: { TEXT: text || "Texto", ID: a.id || "" } };
+    }
+    case "strong":
+    case "em":
+    case "b":
+    case "i":
+    case "mark":
+    case "small":
+    case "del":
+    case "ins":
+    case "sub":
+    case "sup":
+      return { type: "bw_text_format", fields: { TAG: n.tag, TEXT: text || "Texto" } };
     case "a":
-      return { type: "bw_a", fields: { TEXT: text || "Link", URL: a.href || "https://example.com" } };
+      return {
+        type: "bw_a",
+        fields: {
+          TEXT: text || "Link",
+          URL: a.href || "https://example.com",
+          TARGET: a.target === "_blank" ? "_blank" : "_self",
+        },
+      };
     case "img":
-      return { type: "bw_img", fields: { URL: a.src || "https://placehold.co/300x150", ALT: a.alt || "mi obra" } };
+      return {
+        type: "bw_img",
+        fields: {
+          URL: a.src || "https://placehold.co/300x150",
+          ALT: a.alt || "mi obra",
+          W: a.width || "",
+          H: a.height || "",
+        },
+      };
+    case "br":
+      return { type: "bw_br", fields: {} };
+    case "hr":
+      return { type: "bw_hr", fields: {} };
+    case "span":
+      return { type: "bw_span", fields: { ID: a.id || "", TEXT: text || "etiqueta en línea" } };
+    case "time":
+      return { type: "bw_time", fields: { DT: a.datetime || "2026-11-13", TEXT: text || "13 de noviembre" } };
+    case "address":
+      return { type: "bw_address", fields: { TEXT: text || "Autor" } };
+    case "figure": {
+      const img = descendants(n, "img")[0];
+      const cap = descendants(n, "figcaption")[0];
+      return {
+        type: "bw_figure",
+        fields: {
+          URL: img?.attrs.src || "https://placehold.co/300x150",
+          ALT: img?.attrs.alt || "Escena",
+          CAP: cap?.text.trim() || "Descripción de la imagen",
+        },
+      };
+    }
     case "button":
       return { type: "bw_button", fields: { ID: a.id || "magia", TEXT: text || "Click" } };
+    case "textarea": {
+      const label = wrapLabel || labels[a.id] || "Tu mensaje";
+      return {
+        type: "bw_textarea",
+        fields: {
+          ID: a.id || "bio",
+          LABEL: label,
+          ROWS: ["3", "5", "8"].includes(a.rows) ? a.rows : "3",
+          PH: a.placeholder || "",
+        },
+      };
+    }
     case "input": {
       const isCheckbox = a.type === "checkbox";
-      const type = ["text", "email", "password", "number", "tel", "date", "color"].includes(a.type) ? a.type : "text";
+      const validTypes = [
+        "text", "password", "email", "number", "date", "time", "checkbox",
+        "radio", "file", "submit", "reset", "hidden", "tel", "url", "range",
+      ];
+      const type = validTypes.includes(a.type) ? a.type : "text";
       const label = wrapLabel || labels[a.id] || a["aria-label"] || "";
       const req = a.required !== undefined ? "TRUE" : "FALSE";
       if (isCheckbox) {
         return { type: "bw_checkbox", fields: { ID: a.id || "acepto", LABEL: label || "Acepto", REQUIRED: req } };
       }
+      if (a.min || a.max || a.pattern) {
+        return {
+          type: "bw_input_valid",
+          fields: {
+            ID: a.id || "edad",
+            LABEL: label || "Edad",
+            TYPE: ["number", "text", "password", "email", "tel"].includes(type) ? type : "number",
+            MIN: a.min || a.minlength || "",
+            MAX: a.max || a.maxlength || "",
+            PAT: a.pattern || "",
+            REQUIRED: req,
+          },
+        };
+      }
       return {
         type: "bw_input",
-        fields: { ID: a.id || "x", LABEL: label || "Campo", TYPE: type, REQUIRED: req, PH: a.placeholder || "Escribe aquí" },
+        fields: {
+          ID: a.id || "x",
+          NAME: a.name || a.id || "x",
+          LABEL: label || "Campo",
+          TYPE: type,
+          REQUIRED: req,
+          PH: a.placeholder || "Escribe aquí",
+        },
       };
     }
     case "select": {
@@ -147,9 +240,23 @@ function nodeToSpec(n: Node, labels: Record<string, string>, wrapLabel?: string)
     case "table":
       return { type: "bw_table", fields: { CAP: n.text.trim() || "Torneo", ROWS: tableRows(n) || "Alex:100, Bloqui:95" } };
     case "video":
-      return { type: "bw_video", fields: { URL: a.src || "https://www.w3schools.com/html/mov_bbb.mp4" } };
+      return {
+        type: "bw_video",
+        fields: {
+          URL: a.src || "https://www.w3schools.com/html/mov_bbb.mp4",
+          POSTER: a.poster || "",
+          MUTED: a.muted !== undefined ? "TRUE" : "FALSE",
+          LOOP: a.loop !== undefined ? "TRUE" : "FALSE",
+        },
+      };
     case "audio":
-      return { type: "bw_audio", fields: { URL: a.src || "https://www.w3schools.com/html/horse.mp3" } };
+      return {
+        type: "bw_audio",
+        fields: {
+          URL: a.src || "https://www.w3schools.com/html/horse.mp3",
+          LOOP: a.loop !== undefined ? "TRUE" : "FALSE",
+        },
+      };
     case "iframe":
       return {
         type: "bw_iframe",
@@ -174,7 +281,13 @@ function nodeToSpec(n: Node, labels: Record<string, string>, wrapLabel?: string)
       };
     case "title": {
       const desc = "";
-      return { type: "bw_head", fields: { TITLE: text || "Mi página", DESC: desc, ICON: "" } };
+      return { type: "bw_head", fields: { TITLE: text || "Mi página", DESC: desc, KW: "", ICON: "", VP: "TRUE" } };
+    }
+    case "link": {
+      if ((a.rel || "").toLowerCase() === "stylesheet" || (a.href || "").endsWith(".css")) {
+        return { type: "bw_link_css", fields: { HREF: a.href || "estilos.css" } };
+      }
+      return null;
     }
     default:
       return null;
@@ -190,7 +303,7 @@ function nodeToSpecs(nodes: Node[], labels: Record<string, string>): BlockSpec[]
     }
     if (n.tag === "label") {
       if (n.attrs.for) continue;
-      const ctrl = n.children.find((c) => c.tag === "input" || c.tag === "select");
+      const ctrl = n.children.find((c) => c.tag === "input" || c.tag === "select" || c.tag === "textarea");
       if (ctrl) {
         const spec = nodeToSpec(ctrl, labels, n.text.trim());
         if (spec) out.push(spec);
@@ -205,7 +318,22 @@ function nodeToSpecs(nodes: Node[], labels: Record<string, string>): BlockSpec[]
       const kids = n.children.filter((c) => c !== btn);
       out.push({
         type: "bw_form",
-        fields: { ID: n.attrs.id || "f", BTN: btn?.text.trim() || "Enviar" },
+        fields: {
+          ID: n.attrs.id || "f",
+          ACTION: n.attrs.action || "/enviar",
+          METHOD: n.attrs.method?.toUpperCase() === "GET" ? "GET" : "POST",
+          BTN: btn?.text.trim() || "Enviar",
+        },
+        inputs: { DO: nodeToSpecs(kids, labels) },
+      });
+      continue;
+    }
+    if (n.tag === "fieldset") {
+      const leg = n.children.find((c) => c.tag === "legend");
+      const kids = n.children.filter((c) => c !== leg);
+      out.push({
+        type: "bw_fieldset",
+        fields: { LEGEND: leg?.text.trim() || "Datos" },
         inputs: { DO: nodeToSpecs(kids, labels) },
       });
       continue;
@@ -215,7 +343,20 @@ function nodeToSpecs(nodes: Node[], labels: Record<string, string>): BlockSpec[]
       continue;
     }
     if (n.tag === "div") {
-      out.push({ type: "bw_div", fields: { ID: n.attrs.id || "" }, inputs: { DO: nodeToSpecs(n.children, labels) } });
+      if (n.attrs["aria-label"] || n.attrs.class || n.attrs.title) {
+        out.push({
+          type: "bw_a11y",
+          fields: {
+            ID: n.attrs.id || "caja",
+            CLASS: n.attrs.class || "tarjeta",
+            TITLE: n.attrs.title || "Info",
+            ARIA: n.attrs["aria-label"] || "Sección",
+          },
+          inputs: { DO: nodeToSpecs(n.children, labels) },
+        });
+      } else {
+        out.push({ type: "bw_div", fields: { ID: n.attrs.id || "" }, inputs: { DO: nodeToSpecs(n.children, labels) } });
+      }
       continue;
     }
     const spec = nodeToSpec(n, labels);

@@ -1,7 +1,67 @@
-import type { ExamenPregunta } from "@/data/cursos";
+import { LECCIONES, type ExamenPregunta } from "@/data/cursos";
+import type { CursoSlug } from "./store";
 import { shuffleQuiz } from "./quiz";
 import { FUNCTIONAL_JS } from "./verification";
 import { getScopedItem, setScopedItem } from "./storage";
+
+export const MIN_CERT_QUIZ_SCORE = 80;
+
+export const CURSO_TO_FASE: Record<CursoSlug, 1 | 2 | 3> = {
+  html: 1,
+  css: 2,
+  js: 3,
+};
+
+export type CursoQuizPregunta = {
+  q: string;
+  opciones: string[];
+  correcta: number;
+  peso: number;
+  leccionOrden: number;
+  leccionTitulo: string;
+};
+
+// Construye un quiz de exactamente 30 preguntas del curso indicado (html, css o js)
+// tomando preguntas de todas las lecciones de ese mundo.
+export function buildCourseQuiz30(
+  curso: CursoSlug,
+  seed: number,
+): CursoQuizPregunta[] {
+  const lessons = LECCIONES.filter((l) => l.curso === curso).sort(
+    (a, b) => a.orden - b.orden,
+  );
+  const perLesson = lessons.map((l, idx) =>
+    shuffleQuiz(l.quiz, seed + (idx + 1) * 7919).map((item) => ({
+      q: item.q,
+      opciones: item.opciones,
+      correcta: item.correcta,
+      peso: 1,
+      leccionOrden: l.orden,
+      leccionTitulo: l.titulo,
+    })),
+  );
+
+  const picked: CursoQuizPregunta[] = [];
+  let round = 0;
+  while (picked.length < 30) {
+    let addedInRound = false;
+    for (const pool of perLesson) {
+      if (round < pool.length) {
+        picked.push(pool[round]);
+        addedInRound = true;
+        if (picked.length === 30) break;
+      }
+    }
+    if (!addedInRound) break;
+    round++;
+  }
+
+  return shuffleQuiz(picked, seed);
+}
+
+export function notaFinalQuizes(sHtml: number, sCss: number, sJs: number): number {
+  return Math.round((sHtml + sCss + sJs) / 3);
+}
 
 // ---------- Selección balanceada: 7 html + 6 css + 6 js + 6 mix = 25 ----------
 export function pickQuiz(bank: ExamenPregunta[], seed: number): ExamenPregunta[] {

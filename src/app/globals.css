@@ -14,21 +14,57 @@
 :root {
   --background: #fff8ec;
   --foreground: #1a1523;
+  --ink-muted: #3d354b;
+  --surface-warm: #f6ebd8;
+}
+
+::selection {
+  background-color: #ffc700;
+  color: #1a1523;
 }
 
 html,
 body {
   height: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Browser surfaces: focus ring & scrollbars */
+:focus-visible {
+  outline: 3px solid #1a1523;
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #fff8ec;
+  border-left: 2px solid #1a1523;
+}
+::-webkit-scrollbar-thumb {
+  background: #1a1523;
+  border-radius: 9999px;
+  border: 2px solid #fff8ec;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ff6b35;
 }
 
 .font-display {
   font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .block-shadow {
@@ -36,6 +72,312 @@ body {
 }
 .block-shadow-sm {
   box-shadow: 2px 2px 0 0 #1a1523;
+}
+.block-shadow-lg {
+  box-shadow: 6px 6px 0 0 #1a1523;
+}
+
+/* Tactile neobrutalist micro-interactions */
+.brutal-btn {
+  box-shadow: 4px 4px 0 0 #1a1523;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease;
+  cursor: pointer;
+}
+.brutal-btn:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 6px 6px 0 0 #1a1523;
+}
+.brutal-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 #1a1523;
+}
+
+.brutal-card {
+  box-shadow: 4px 4px 0 0 #1a1523;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brutal-card:hover {
+  transform: translate(-2px, -3px);
+  box-shadow: 7px 7px 0 0 #1a1523;
+}
+.brutal-card:active {
+  transform: translate(1px, 1px);
+  box-shadow: 3px 3px 0 0 #1a1523;
+}
+
+.bg-dot-grid {
+  background-color: #fff8ec;
+  background-image: radial-gradient(#1a1523 1.25px, transparent 1.25px);
+  background-size: 18px 18px;
+}
+
+@keyframes bwLogoReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.82);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(6px) scale(1.035);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bwCharPop {
+  0% {
+    opacity: 0;
+    transform: translateY(56px) scale(0.55);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-9px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bwCharFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes bwScrollCue {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(7px);
+  }
+}
+
+@keyframes bwFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bwBossBannerIn {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.15) scaleY(1.25);
+  }
+  65% {
+    opacity: 1;
+    transform: scaleX(1.03) scaleY(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes bwBossWarn {
+  0%,
+  100% {
+    transform: scale(1) rotate(-4deg);
+  }
+  50% {
+    transform: scale(1.14) rotate(4deg);
+  }
+}
+
+@keyframes bwBossSlam {
+  0% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.55) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(8px) scale(1.08) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes bwOverlayFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes bwHopStation {
+  0% {
+    opacity: 0;
+    transform: translate(-36px, -18px) scale(0.75);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(0, -14px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes bwStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2) rotate(12deg);
+  }
+}
+
+.animate-bw-logo {
+  animation: bwLogoReveal 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bw-char {
+  animation: bwCharPop 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bw-float {
+  animation: bwCharFloat 3.4s ease-in-out infinite;
+}
+
+.animate-bw-scroll-cue {
+  animation: bwScrollCue 1.8s ease-in-out infinite;
+}
+
+.animate-bw-fade-up {
+  animation: bwFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bw-boss-banner {
+  animation: bwBossBannerIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bw-boss-warn {
+  animation: bwBossWarn 0.7s ease-in-out infinite;
+}
+
+.animate-bw-boss-slam {
+  animation: bwBossSlam 620ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.animate-bw-overlay-fade {
+  animation: bwOverlayFade 320ms ease-out both;
+}
+
+.animate-bw-hop-station {
+  animation: bwHopStation 680ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.animate-bw-star-twinkle {
+  animation: bwStarTwinkle 2.2s ease-in-out infinite;
+}
+
+@keyframes bwPageIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bwProgressFill {
+  0% {
+    width: 12%;
+    background-position: 0% 50%;
+  }
+  50% {
+    width: 78%;
+    background-position: 100% 50%;
+  }
+  100% {
+    width: 96%;
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes bwSkeletonShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-bw-page-in {
+  animation: bwPageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-progress-bar {
+  background: linear-gradient(90deg, #ff6b35 0%, #ffc700 50%, #ff6b35 100%);
+  background-size: 200% 100%;
+  animation: bwProgressFill 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+
+.bw-skeleton {
+  background: linear-gradient(
+    90deg,
+    #f6ebd8 20%,
+    #ffe4c4 50%,
+    #f6ebd8 80%
+  );
+  background-size: 200% 100%;
+  animation: bwSkeletonShimmer 1.35s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brutal-btn,
+  .brutal-card {
+    transition: none;
+  }
+  .brutal-btn:hover,
+  .brutal-btn:active,
+  .brutal-card:hover,
+  .brutal-card:active {
+    transform: none;
+  }
+  .animate-bw-logo,
+  .animate-bw-char,
+  .animate-bw-float,
+  .animate-bw-scroll-cue,
+  .animate-bw-fade-up,
+  .animate-bw-boss-banner,
+  .animate-bw-boss-warn,
+  .animate-bw-boss-slam,
+  .animate-bw-overlay-fade,
+  .animate-bw-hop-station,
+  .animate-bw-star-twinkle,
+  .animate-bw-page-in,
+  .bw-progress-bar,
+  .bw-skeleton {
+    animation: none;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

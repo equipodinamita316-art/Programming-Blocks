@@ -2,19 +2,42 @@
 
 import { supabase } from "./supabase";
 import { getAssetBlob } from "./assets";
-import { saveProject } from "./store";
+import { deleteProjectLocal, getProjects, saveProject } from "./store";
+
+export const MAX_LESSON_SAVES = 10;
+export const MAX_PROJECT_SAVES = 5;
+export type LibraryKind = "leccion" | "proyecto";
+
+export type LibraryItem = {
+  slug: string;
+  nombre: string;
+  html?: string;
+  visibilidad: Visibilidad;
+  creado: string;
+  enNube: boolean;
+  kind: LibraryKind;
+};
+
+export function getLibraryKind(slug: string): LibraryKind {
+  return /^(?:html|css|js)-\d+(?:-|$)/i.test(slug) ? "leccion" : "proyecto";
+}
+
+export function getLibraryLimit(kind: LibraryKind): number {
+  return kind === "leccion" ? MAX_LESSON_SAVES : MAX_PROJECT_SAVES;
+}
 
 export type Visibilidad = "public" | "unlisted" | "private";
 
 export type CloudProject = {
   slug: string;
   nombre: string;
+  html?: string;
   visibilidad: Visibilidad;
   creado: string;
 };
 
-// Publica un proyecto: si hay Supabase configurado sube assets + fila (URL compartible real).
-// Si no, guarda local y avisa que el link solo abre en este dispositivo.
+// Guarda un proyecto en la biblioteca del usuario (nube Supabase + caché local).
+// Si no hay sesión/nube disponible, guarda en este dispositivo como respaldo.
 export async function publishProject(input: {
   slug: string;
   nombre: string;
@@ -63,11 +86,11 @@ export async function publishProject(input: {
         shared: !incomplete,
         cloud: true,
         message: incomplete
-          ? "Publicado en la nube, pero falta alguna imagen que no está en este navegador (súbela de nuevo)."
-          : "Publicado con URL compartible real.",
+          ? "Guardado en Tu biblioteca (nube), pero falta alguna imagen que no está en este navegador."
+          : "Guardado en Tu biblioteca y sincronizado en la nube.",
       };
     } catch (e) {
-      console.warn("[BLOCKWEB] publish nube falló, fallback local:", e);
+      console.warn("[BLOCKWEB] guardar en nube falló, fallback local:", e);
     }
   }
 
@@ -77,8 +100,8 @@ export async function publishProject(input: {
     shared: false,
     cloud: false,
     message: supabase
-      ? "Guardado en este dispositivo. No se pudo publicar en la nube; revisa tu sesión y la migración de Supabase."
-      : "Guardado en este dispositivo. El link /p/... solo abre aquí hasta conectar Supabase.",
+      ? "Guardado en Tu biblioteca en este dispositivo. No se pudo subir a la nube; revisa tu sesión."
+      : "Guardado en Tu biblioteca en este dispositivo.",
   };
 }
 
@@ -106,13 +129,14 @@ export async function fetchMyProjects(): Promise<CloudProject[]> {
     if (!user) return [];
     const { data, error } = await supabase
       .from("proyectos_bloques")
-      .select("slug_publico, nombre, visibilidad, created_at")
+      .select("slug_publico, nombre, html_generado, visibilidad, created_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
     if (error) return [];
-    return ((data as { slug_publico: string; nombre: string; visibilidad: Visibilidad; created_at: string }[] | null) || []).map((r) => ({
+    return ((data as { slug_publico: string; nombre: string; html_generado?: string; visibilidad: Visibilidad; created_at: string }[] | null) || []).map((r) => ({
       slug: r.slug_publico,
       nombre: r.nombre,
+      html: r.html_generado,
       visibilidad: r.visibilidad,
       creado: r.created_at,
     }));
@@ -199,4 +223,117 @@ export async function verifyCertRemote(codigo: string): Promise<{ nombre: string
   } catch {
     return null;
   }
+}
+
+export async function listLibraryByKind(kind: LibraryKind): Promise<LibraryItem[]> {
+  const cloud = await fetchMyProjects();
+  const local = getProjects();
+  const bySlug = new Map<string, LibraryItem>();
+  for (const c of cloud) {
+    if (getLibraryKind(c.slug) !== kind) continue;
+    bySlug.set(c.slug, {
+      slug: c.slug,
+      nombre: c.nombre,
+      html: c.html,
+      visibilidad: c.visibilidad,
+      creado: c.creado,
+      enNube: true,
+      kind,
+    });
+  }
+  for (const l of local) {
+    if (getLibraryKind(l.slug) !== kind) continue;
+    if (bySlug.has(l.slug)) {
+      const existing = bySlug.get(l.slug)!;
+      if (!existing.html && l.html) existing.html = l.html;
+      continue;
+    }
+    bySlug.set(l.slug, {
+      slug: l.slug,
+      nombre: l.nombre,
+      html: l.html,
+      visibilidad: "unlisted",
+      creado: l.fecha,
+      enNube: false,
+      kind,
+    });
+  }
+  return [...bySlug.values()].sort(
+    (a, b) => new Date(b.creado).getTime() - new Date(a.creado).getTime(),
+  );
+}
+
+export async function saveToLibraryWithLimit(input: {
+  slug: string;
+  nombre: string;
+  html: string;
+  bloques?: string[];
+  visibilidad?: Visibilidad;
+  replaceSlug?: string;
+}): Promise<{
+  ok: boolean;
+  limitReached?: boolean;
+  existing?: LibraryItem[];
+  limit: number;
+  count: number;
+  kind: LibraryKind;
+  slug: string;
+  shared?: boolean;
+  cloud?: boolean;
+  message: string;
+}> {
+  const kind = getLibraryKind(input.slug);
+  const limit = getLibraryLimit(kind);
+  const existing = await listLibraryByKind(kind);
+
+  if (input.replaceSlug) {
+    const target = existing.find((x) => x.slug === input.replaceSlug);
+    if (target?.enNube) {
+      const deleted = await deleteProjectCloud(input.replaceSlug);
+      if (!deleted) {
+        return {
+          ok: false,
+          limit,
+          count: existing.length,
+          kind,
+          slug: input.slug,
+          message: "No se pudo reemplazar el archivo en la nube. Intenta de nuevo.",
+        };
+      }
+    }
+    deleteProjectLocal(input.replaceSlug);
+  } else if (existing.length >= limit) {
+    return {
+      ok: false,
+      limitReached: true,
+      existing,
+      limit,
+      count: existing.length,
+      kind,
+      slug: input.slug,
+      message:
+        kind === "leccion"
+          ? `Has alcanzado el límite de ${limit} resultados de lección guardados.`
+          : `Has alcanzado el límite de ${limit} proyectos guardados.`,
+    };
+  }
+
+  const res = await publishProject({
+    slug: input.slug,
+    nombre: input.nombre,
+    html: input.html,
+    bloques: input.bloques,
+    visibilidad: input.visibilidad,
+  });
+  const newCount = input.replaceSlug ? existing.length : Math.min(limit, existing.length + 1);
+  return {
+    ok: true,
+    limit,
+    count: newCount,
+    kind,
+    slug: res.slug,
+    shared: res.shared,
+    cloud: res.cloud,
+    message: res.message,
+  };
 }

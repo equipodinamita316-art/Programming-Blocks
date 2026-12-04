@@ -47,30 +47,35 @@ export function FilesModal({
   return (
     <div
       // mismo z que PreviewModal: por encima de todas las capas de Blockly
-      className="fixed inset-0 z-[100001] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[100001] flex items-center justify-center bg-[#1a1523]/70 backdrop-blur-xs p-4 text-[#1a1523]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Mis archivos"
     >
       <div
-        className="w-full max-w-[560px] max-h-[85vh] overflow-auto rounded-2xl border-4 border-[#1a1523] bg-white p-4"
+        className="w-full max-w-[580px] max-h-[85vh] flex flex-col overflow-hidden rounded-3xl border-4 border-[#1a1523] bg-[#fff8ec] text-[#1a1523] shadow-[6px_6px_0_#1a1523]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 mb-2">
-          <h3 className="flex items-center gap-2 font-display font-extrabold text-lg">
-            <Icon name="folder" size={18} />
-            Mis archivos
+        <div className="flex items-center justify-between gap-2 border-b-3 border-[#1a1523] bg-white px-5 py-3.5">
+          <h3 className="flex items-center gap-2 font-display text-lg font-black text-[#1a1523]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#1a1523] bg-[#FFC700] text-[#1a1523]">
+              <Icon name="folder" size={16} />
+            </span>
+            <span>Mis archivos</span>
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="ml-auto flex items-center rounded-xl border-2 px-2 py-1 font-bold"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#1a1523] bg-[#fff8ec] font-bold text-[#1a1523] hover:bg-red-100 transition-colors"
             aria-label="Cerrar archivos"
           >
             <Icon name="close" size={16} />
           </button>
         </div>
-        <AssetPanel lessonId={lessonId} copyMode={copyMode} />
+        <div className="overflow-y-auto p-4 sm:p-5">
+          <AssetPanel lessonId={lessonId} copyMode={copyMode} />
+        </div>
       </div>
     </div>
   );

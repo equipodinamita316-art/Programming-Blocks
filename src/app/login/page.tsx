@@ -30,7 +30,13 @@ function LoginForm() {
   const [msgKind, setMsgKind] = useState<"error" | "ok">("error");
   const [busy, setBusy] = useState(false);
 
-  const go = () => router.replace(next);
+  const go = () => {
+    if (typeof window !== "undefined") {
+      window.location.assign(next);
+    } else {
+      router.replace(next);
+    }
+  };
 
   const submitEmail = async () => {
     if (!email.includes("@")) {

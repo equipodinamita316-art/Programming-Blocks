@@ -28,9 +28,14 @@ export type ValidationResult = {
   checks: CheckResult[];
 };
 
-export function validateLesson(leccion: Leccion, input: ValidationInput): ValidationResult {
+export function validateLesson(
+  leccion: Leccion,
+  input: ValidationInput,
+  mode: "mision" | "boss" = "boss",
+): ValidationResult {
   const errors: string[] = [];
   const curso = leccion.curso as keyof typeof ALLOW;
+  const reglas = reglasDe(leccion.id, mode);
 
   // 1. Alcance estricto (allowlist)
   const forbidden = findForbidden(curso, input.blockTypes);
@@ -38,11 +43,11 @@ export function validateLesson(leccion: Leccion, input: ValidationInput): Valida
     errors.push(`Bloques no permitidos en ${leccion.curso.toUpperCase()}: ${forbidden.join(", ")}. Quítalos para completar.`);
   }
 
-  // 2. Mínimos por dificultad
-  const min = MIN_BLOCKS[leccion.dificultad as Dificultad] ?? 2;
+  // 2. Mínimos (si la lección tiene objetivos declarativos propios, basta con >=1 bloque válido y cumplir los objetivos)
+  const min = reglas.length > 0 ? 1 : (MIN_BLOCKS[leccion.dificultad as Dificultad] ?? 2);
   const allowedCount = input.blockTypes.filter((t) => ALLOW[curso].has(t)).length;
   if (allowedCount < min) {
-    errors.push(`Te faltan bloques: tienes ${allowedCount} válidos, necesitas ${min} mínimo (${leccion.dificultad}).`);
+    errors.push(`Te faltan bloques: tienes ${allowedCount} válidos, necesitas ${min} mínimo.`);
   }
 
   // 3. Contenido por curso (generado real, no vacío)
@@ -64,25 +69,20 @@ export function validateLesson(leccion: Leccion, input: ValidationInput): Valida
     }
   }
 
-  // 3b. Boss exige 1 imagen o video (subido o URL) para publicar con URL
-  if (leccion.dificultad === "Boss") {
+  // 3b. Boss final de curso exige 1 imagen o video (en HTML solo en el proyecto final html-20; los Boss de módulo siguen sus propias reglas)
+  if (mode === "boss" && leccion.dificultad === "Boss" && (leccion.curso !== "html" || leccion.id === "html-20")) {
     const hasAssetBlock = input.blockTypes.some(
       (t) => t === "bw_img_asset" || t === "bw_video_asset" || t === "bw_img" || t === "bw_video",
     );
     const hasMediaTag = /<img|<video/i.test(input.html);
     if (!hasAssetBlock || !hasMediaTag) {
-      errors.push("El Boss exige 1 imagen o video: súbelo en Mis archivos y úsalo con el bloque de archivos.");
+      errors.push("El Boss exige 1 imagen o video: súbelo en Mis archivos o usa el bloque imagen/video.");
     }
   }
 
-  // 4. Calidad: URLs e IDs
+  // 4. Calidad: URLs peligrosas
   const badUrl = /javascript\s*:|data\s*:\s*text\/html/i.test(input.html + input.css + input.js);
   if (badUrl) errors.push("URL peligrosa detectada (javascript:/data:). Cámbiala por https://.");
-  const ids = [...input.html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
-  const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
-  if (dupes.length > 0) errors.push(`IDs duplicados: ${[...new Set(dupes)].join(", ")}. Usa IDs únicos.`);
-  const badIds = ids.filter((id) => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id));
-  if (badIds.length > 0) errors.push(`IDs inválidos: ${badIds.join(", ")}. Empieza con letra, sin espacios.`);
 
   // 5. Objetivos declarativos de la lección
   const ctx: CheckCtx = {
@@ -93,7 +93,7 @@ export function validateLesson(leccion: Leccion, input: ValidationInput): Valida
     js: input.js,
     count: input.blockTypes.length,
   };
-  const checks: CheckResult[] = reglasDe(leccion.id).map((r) => {
+  const checks: CheckResult[] = reglas.map((r) => {
     const ok = evaluarRegla(r, ctx);
     return { id: r.id, label: r.label, ok, hint: r.hint };
   });
@@ -101,8 +101,8 @@ export function validateLesson(leccion: Leccion, input: ValidationInput): Valida
     if (!c.ok) errors.push(c.hint);
   }
 
-  // 6. Quiz obligatorio
-  if (!input.quizPassed) errors.push("Aprueba el mini-quiz (100%) para completar.");
+  // 6. Quiz obligatorio (solo en modo boss)
+  if (mode === "boss" && !input.quizPassed) errors.push("Aprueba el mini-quiz (100%) para completar.");
 
   const ok = errors.length === 0;
   return { ok, errors, xp: ok ? leccion.xp : 0, checks };
